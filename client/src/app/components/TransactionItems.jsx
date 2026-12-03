@@ -1,73 +1,37 @@
-import React, { useContext, useState } from "react";
-import { ExpenseContext } from "../Context/ExpenseContext";
-import style from "./Modal.css";
-import Modal from "./Modal";
+"use client";
+import { formatCurrency, formatDate, formatDateTime } from "../lib/format";
 
-const TransactionItems = (props) => {
-  const { removeTransaction } = useContext(ExpenseContext);
-  const { setTransactionId, setIsEditingTransaction, item, setFormFields, formFields } = props;
-  const [showConfirmationModal, setShowConfirmationModal] = useState(false);
-
-  const openConfirmationModal = () => setShowConfirmationModal(true);
-  const closeConfirmationModal = () => setShowConfirmationModal(false);
-
-  const handleConfirmDelete = () => {
-    removeTransaction(item._id);
-    setShowConfirmationModal(false);
-  };
+// Presentational row: renders one transaction and reports user intent upwards.
+export default function TransactionItems({ item, onEdit, onRequestDelete }) {
+  const typeClass = item.type === "Income" ? "income" : "expense";
 
   return (
-    <>
-      <div className="transaction" key={item._id}>
-        <div className="transaction-details">
-          <span className="transaction-name">{item.description}</span>
-          <div className="transaction-id">
-            <span className="transaction-amount">₹ {item.amount}.00</span>
-            <span className={`transaction-type transaction-type-${item.type.toLowerCase()}`}>
-              {item.type}
-            </span>
-          </div>
-        </div>
-        <div className="transaction-timestamp">
-          <span className="transaction-date">{item.date}</span>
-          <span className="transaction-time">{item.Time}</span>
-        </div>
-
-        <div className="transaction-buttons">
-          <button
-            className="btn btn-warning"
-            onClick={() => {
-              setIsEditingTransaction(true);
-              setTransactionId(item._id);
-              setFormFields((prev) => ({
-                ...prev,
-                description: item.description || "",
-                amount: item.amount ?? "",
-                type: item.type || "Income",
-              }));
-            }}
-          >
-            Update
-          </button>
-          <button className="delete-btn btn btn-danger" onClick={openConfirmationModal}>
-            Delete
-          </button>
+    <div className="transaction" data-testid="transaction-row">
+      <div className="transaction-details">
+        <span className="transaction-name">{item.description}</span>
+        <div className="transaction-id">
+          <span className="transaction-amount">{formatCurrency(item.amount)}</span>
+          <span className={`transaction-type transaction-type-${typeClass}`}>{item.type}</span>
+          <span className="transaction-category">
+            <i className="bi bi-tag me-1" aria-hidden="true" />
+            {item.category}
+          </span>
         </div>
       </div>
-      {/* Confirmation Modal */}
-      <Modal show={showConfirmationModal} handleClose={closeConfirmationModal} >
-        <p>Are you sure you want to delete this transaction?</p>
-       <div className="d-flex  gap-2  justify-content-end">
-       <button onClick={handleConfirmDelete} className="btn btn-warning shadow">
-          Confirm
-        </button>
-        <button onClick={closeConfirmationModal} className="btn btn-danger shadow">
-          Cancel
-        </button>
-       </div>
-      </Modal>
-    </>
-  );
-};
+      <div className="transaction-timestamp">
+        <time className="transaction-date" dateTime={item.occurredAt} title={`Added ${formatDateTime(item.createdAt)}`}>
+          {formatDate(item.occurredAt)}
+        </time>
+      </div>
 
-export default TransactionItems;
+      <div className="transaction-buttons">
+        <button type="button" className="btn btn-warning" onClick={() => onEdit(item)}>
+          Update
+        </button>
+        <button type="button" className="delete-btn btn btn-danger" onClick={() => onRequestDelete(item)}>
+          Delete
+        </button>
+      </div>
+    </div>
+  );
+}

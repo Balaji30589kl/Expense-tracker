@@ -1,32 +1,48 @@
-"use client"
-import React from "react";
-import { useRouter } from "next/navigation";
+"use client";
+import { useAuth } from "../Context/AuthContext";
+import { useTransactions } from "../Context/ExpenseContext";
+import ThemeToggle from "./ThemeToggle";
 
-const Navigation = (props) => {
-    const router = useRouter();
-    const {setActiveTransactionFilter}=props
+const NAV_ITEMS = [
+  { filter: "All", label: "Show All Transactions", icon: "bi-bank" },
+  { filter: "Income", label: "Show Only Income", icon: "bi-cash-coin" },
+  { filter: "Expense", label: "Show Only Expenses", icon: "bi-wallet2" },
+];
+
+export default function Navigation() {
+  const { user, signOut } = useAuth();
+  const { filter, setFilter } = useTransactions();
+
   return (
-    <div className="navigationContainer shadow-lg">
-      <h2 className="text-warning">EXPENSE TRACKER</h2>
+    <nav className="navigationContainer shadow-lg" aria-label="Transaction filters">
+      <h2>EXPENSE TRACKER</h2>
       <div className="nav-list px-4">
-        <div className="d-flex gap-2 text-dark">
-            <i className="bi bi-house" />
-            <h5 onClick={()=>{router.push('/')}} >Go To Home</h5>
-        </div>
-
-        <div className="d-flex gap-2 text-dark">
-          <i className="bi bi-bank"></i> <h5 onClick={()=>{setActiveTransactionFilter("Alltransaction")}}>Show All Transaction</h5>
-        </div>
-        <div className="d-flex gap-2 text-dark">
-          <i className="bi bi-cash-coin"></i> <h5 onClick={()=>{setActiveTransactionFilter("IncomeList")}} >Show Only Income Transaction</h5>
-        </div>
-        <div className="d-flex gap-2 text-dark">
-          <i className="bi bi-wallet2"></i>
-          <h5 onClick={()=>{setActiveTransactionFilter("ExpenseList")}}>Show Only Expense Transaction</h5>
+        {NAV_ITEMS.map((item) => (
+          <div className="d-flex gap-2 text-dark" key={item.filter}>
+            <i className={`bi ${item.icon}`} aria-hidden="true" />
+            <button
+              type="button"
+              className={`nav-item-btn ${filter === item.filter ? "active" : ""}`}
+              aria-pressed={filter === item.filter}
+              onClick={() => setFilter(item.filter)}
+            >
+              {item.label}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="nav-user">
+        <span>
+          <i className="bi bi-person-circle me-1" aria-hidden="true" />
+          {user?.username}
+        </span>
+        <div className="d-flex align-items-center gap-2">
+          <ThemeToggle />
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={signOut}>
+            Sign Out
+          </button>
         </div>
       </div>
-    </div>
+    </nav>
   );
-};
-
-export default Navigation;
+}

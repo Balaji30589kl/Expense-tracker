@@ -72,7 +72,7 @@ body {
 }
 
 /* Transaction List Container */
-.container {
+.transaction-panel {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
@@ -85,21 +85,21 @@ body {
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08);
 }
 
-.container::-webkit-scrollbar {
+.transaction-panel::-webkit-scrollbar {
   width: 8px;
 }
 
-.container::-webkit-scrollbar-track {
+.transaction-panel::-webkit-scrollbar-track {
   background: #f8fafc;
   border-radius: 10px;
 }
 
-.container::-webkit-scrollbar-thumb {
+.transaction-panel::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 10px;
 }
 
-.container::-webkit-scrollbar-thumb:hover {
+.transaction-panel::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
 
@@ -222,12 +222,12 @@ body {
   transition: all 0.2s ease;
 }
 
-.btn-warning {
+.transaction-buttons .btn-warning {
   background-color: #2563eb;
   color: white;
 }
 
-.btn-warning:hover {
+.transaction-buttons .btn-warning:hover {
   background-color: #1d4ed8;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
@@ -243,7 +243,7 @@ body {
 }
 
 /* Pagination */
-.contianer-fluid {
+.pagination-bar {
   padding: 16px 0 0 0;
   display: flex;
   justify-content: center;
@@ -283,12 +283,20 @@ body {
 }
 
 @media (max-width: 768px) {
+  /* The grid has a single child (.totals), so it must span the full width. */
   .headercontainer {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
   }
 
-  .totals {
+  /* 2 x 2 summary cards on phones */
+  .headercontainer .totals {
+    flex-direction: row;
     gap: 12px;
+  }
+
+  .headercontainer .total {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
   }
 
   .transaction {
@@ -301,6 +309,7 @@ body {
     position: static;
     opacity: 1;
     width: 100%;
+    margin-left: 0; /* the desktop margin + width:100% overflowed the card */
   }
 
   .transaction-buttons button {
@@ -311,4 +320,29 @@ body {
   .transaction-timestamp {
     align-items: flex-start;
   }
+}
+/* Keep row actions reachable for keyboard users */
+.transaction:focus-within .transaction-buttons {
+  opacity: 1;
+}
+
+.transaction-panel.is-loading .transaction-list {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.empty-state {
+  color: #64748b;
+  text-align: center;
+  padding: 48px 0;
+  font-size: 1.1rem;
+}
+
+.transaction-category {
+  font-weight: 500;
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: #475569;
+  background-color: #f1f5f9;
 }

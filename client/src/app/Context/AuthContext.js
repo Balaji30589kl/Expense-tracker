@@ -1,80 +1,84 @@
 "use client";
 
-import axios from "axios";
-const { createContext, useReducer } = require("react");
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from "react";
+import { api, setUnauthorizedHandler } from "../lib/api";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+// status: "loading"         -> asking the server whether a session cookie is valid
+//         "authenticated"   -> user is signed in
+//         "unauthenticated" -> show the sign-in screen
+// The same initial state ("loading") is rendered on the server and in the browser,
+// so there is no hydration mismatch and no need to read localStorage at all.
+const initialState = { status: "loading", user: null, notice: "" };
 
-// Initialize default authentication state from localStorage if available
-let defaultAuthenticationState = {};
-
-if (typeof window != "undefined") {
-  defaultAuthenticationState = JSON.parse(localStorage.getItem("ExpenseAuth")) || {
-    userId: "",
-    Username: "",
-  };
-} else {
-  defaultAuthenticationState = {
-    userId: "",
-    Username: "",
-  };
-}
-
-// Create and export the authentication context
-export const AuthContext = createContext(defaultAuthenticationState);
-
-// Reducer function to update authentication state based on user actions
-const authenticationReducer = (state, action) => {
+// Pure reducer: no side effects (no localStorage, no API calls) - just state in, state out.
+function authReducer(state, action) {
   switch (action.type) {
-    case "SIGN_IN":
-      const signedInState = action.payload;
-      localStorage.setItem("ExpenseAuth", JSON.stringify(signedInState));
-      return signedInState;
-
+    case "SESSION_RESTORED":
+    case "SIGNED_IN":
+      return { status: "authenticated", user: action.payload, notice: "" };
+    case "SIGNED_OUT":
+      return { status: "unauthenticated", user: null, notice: action.payload || "" };
+    case "SESSION_EXPIRED":
+      // Only meaningful if we thought we were signed in (ignore 401s from a failed login).
+      return state.status === "authenticated"
+        ? { status: "unauthenticated", user: null, notice: "Your session has expired. Please sign in again." }
+        : state;
     default:
       return state;
   }
-};
+}
 
-// Provider component for managing authentication across the application
-export const AuthContextProvider = ({ children }) => {
-  const [state, dispatch] = useReducer(authenticationReducer, defaultAuthenticationState);
+export const AuthContext = createContext(null);
 
-  // Register a new user account
-  const registerNewUser = async (registrationData) => {
+export function AuthContextProvider({ children }) {
+  const [state, dispatch] = useReducer(authReducer, initialState);
+
+  // On first load, ask the server who we are. The httpOnly cookie is sent automatically.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/auth/me")
+      .then(({ data }) => !cancelled && dispatch({ type: "SESSION_RESTORED", payload: data.user }))
+      .catch(() => !cancelled && dispatch({ type: "SIGNED_OUT" }));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Any 401 from any API call while signed in means the session ended.
+  useEffect(() => {
+    setUnauthorizedHandler(() => dispatch({ type: "SESSION_EXPIRED" }));
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // Actions throw on failure so the calling form can show the error message.
+  const signUp = useCallback(async (form) => {
+    const { data } = await api.post("/auth/signup", form);
+    return data.message;
+  }, []);
+
+  const signIn = useCallback(async (credentials) => {
+    const { data } = await api.post("/auth/signin", credentials);
+    dispatch({ type: "SIGNED_IN", payload: data.user });
+  }, []);
+
+  const signOut = useCallback(async () => {
     try {
-      const response = await axios.post(`${API_BASE}/auth/SignUp`, registrationData);
-      alert(response.data);
-      return response.data;
-    } catch (error) {
-      console.log(error);
+      await api.post("/auth/signout"); // server clears the httpOnly cookie
+    } catch {
+      // Network failure: still sign out locally. The cookie expires on its own.
     }
-  };
+    dispatch({ type: "SIGNED_OUT" });
+  }, []);
 
-  // Authenticate user credentials and establish session
-  const authenticateUserLogin = async (loginData) => {
-    try {
-      const response = await axios.post(`${API_BASE}/auth/SignIn`, loginData);
-      if (response.data === "User not founded") {
-        return response.data;
-      } else {
-        dispatch({ type: "SIGN_IN", payload: response.data });
-      }
-    } catch (error) {
-      console.log(error);
-    }
-  };
+  // Memoised so consumers only re-render when auth state actually changes.
+  const value = useMemo(() => ({ ...state, signUp, signIn, signOut }), [state, signUp, signIn, signOut]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        AuthData: state,
-        dispatch,
-        registerNewUser,
-        authenticateUserLogin,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
-};
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside <AuthContextProvider>");
+  return context;
+}

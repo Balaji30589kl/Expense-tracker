@@ -1,117 +1,111 @@
-import { React, useContext, useState, useRef } from "react";
-import style from "./Auth.css";
-import { AuthContext } from "../../Context/AuthContext";
+"use client";
+import { useState } from "react";
+import { useAuth } from "../../Context/AuthContext";
+import { getErrorMessage } from "../../lib/api";
 
-const SignUp = (props) => {
-  const { setIsSignInFormActive } = props;
-  const { registerNewUser } = useContext(AuthContext);
-  const [registrationFormData, setRegistrationFormData] = useState({
-    Username: "",
-    Email: "",
-    Password: "",
-  });
-  const usernameFieldRef = useRef(null);
-  const emailFieldRef = useRef(null);
-  const passwordFieldRef = useRef(null);
+const EMPTY_FORM = { username: "", email: "", password: "" };
 
-  const clearFormFields = () => {
-    usernameFieldRef.current.value = "";
-    emailFieldRef.current.value = "";
-    passwordFieldRef.current.value = "";
-  };
+export default function SignUp({ onSignedUp, onSwitchToSignIn }) {
+  const { signUp } = useAuth();
+  // Controlled inputs: React state is the single source of truth, so resetting the
+  // form is just setForm(EMPTY_FORM) - no refs or direct DOM manipulation needed.
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleRegistrationSubmit = async (e) => {
+  const updateField = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const response = await registerNewUser(registrationFormData);
-    if (response === "Email Already Exists") {
-      setIsSignInFormActive(false);
-      clearFormFields();
-    } else {
-      setIsSignInFormActive(true);
-      clearFormFields();
+    setError("");
+    if (form.password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const message = await signUp(form);
+      setForm(EMPTY_FORM);
+      onSignedUp(message);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <>
-      <div className="formcomponent">
-        <div className="Authcontainer">
-          <h2>Create Account</h2>
-          <p className="auth-subtitle">Join Expense Tracker today</p>
-          
-          <form onSubmit={handleRegistrationSubmit}>
-            <div className="input-container">
-              <label htmlFor="username">Username</label>
-              <input
-                type="text"
-                id="username"
-                name="username"
-                placeholder="Choose a username"
-                ref={usernameFieldRef}
-                autoComplete="off"
-                onChange={(e) => {
-                  setRegistrationFormData((prev) => {
-                    return { ...prev, Username: e.target.value };
-                  });
-                }}
-                required
-              />
-            </div>
+    <div className="formcomponent">
+      <div className="Authcontainer">
+        <h2>Create Account</h2>
+        <p className="auth-subtitle">Join Expense Tracker today</p>
 
-            <div className="input-container">
-              <label htmlFor="email">Email Address</label>
-              <input
-                type="email"
-                id="email"
-                placeholder="Enter your email"
-                autoComplete="off"
-                ref={emailFieldRef}
-                name="email"
-                onChange={(e) => {
-                  setRegistrationFormData((prev) => {
-                    return { ...prev, Email: e.target.value };
-                  });
-                }}
-                required
-              />
-            </div>
+        {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
 
-            <div className="input-container">
-              <label htmlFor="password">Password</label>
-              <input
-                type="password"
-                id="password"
-                placeholder="Create a strong password"
-                autoComplete="off"
-                ref={passwordFieldRef}
-                name="password"
-                required
-                onChange={(e) => {
-                  setRegistrationFormData((prev) => {
-                    return { ...prev, Password: e.target.value };
-                  });
-                }}
-              />
-            </div>
-
-            <button type="submit">Sign Up</button>
-          </form>
-
-          <div className="auth-toggle-section">
-            <span className="auth-toggle-text">Already have an account?</span>
-            <span
-              className="auth-toggle-link"
-              onClick={() => {
-                setIsSignInFormActive(true);
-              }}
-            >
-              Sign In
-            </span>
+        <form onSubmit={handleSubmit}>
+          <div className="input-container">
+            <label htmlFor="username">Username</label>
+            <input
+              type="text"
+              id="username"
+              name="username"
+              placeholder="Choose a username"
+              autoComplete="username"
+              maxLength={50}
+              value={form.username}
+              onChange={updateField("username")}
+              required
+            />
           </div>
+
+          <div className="input-container">
+            <label htmlFor="email">Email Address</label>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              placeholder="Enter your email"
+              autoComplete="email"
+              value={form.email}
+              onChange={updateField("email")}
+              required
+            />
+          </div>
+
+          <div className="input-container">
+            <label htmlFor="password">Password</label>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              placeholder="At least 6 characters"
+              autoComplete="new-password"
+              minLength={6}
+              maxLength={72}
+              value={form.password}
+              onChange={updateField("password")}
+              required
+            />
+          </div>
+
+          <button type="submit" disabled={submitting}>
+            {submitting ? "Creating account…" : "Sign Up"}
+          </button>
+        </form>
+
+        <div className="auth-toggle-section">
+          <span className="auth-toggle-text">Already have an account?</span>
+          <span
+            className="auth-toggle-link"
+            role="button"
+            tabIndex={0}
+            onClick={onSwitchToSignIn}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSwitchToSignIn()}
+          >
+            Sign In
+          </span>
         </div>
       </div>
-    </>
+    </div>
   );
-};
-
-export default SignUp;
+}
