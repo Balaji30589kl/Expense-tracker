@@ -97,6 +97,22 @@
   border-color: var(--border);
   color: var(--text);
 }
+/* Focused fields: Style.css gives focused inputs a WHITE background (right for light
+ * mode). Without this rule, dark mode kept Bootstrap's light text on that white
+ * background, making typed text nearly invisible. */
+[data-theme="dark"] .FormContinaer .form-control:focus,
+[data-theme="dark"] .FormContinaer .form-select:focus,
+[data-theme="dark"] .filter-bar .form-control:focus,
+[data-theme="dark"] .filter-bar .form-select:focus {
+  background-color: #232326;
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.25);
+}
+[data-theme="dark"] .FormContinaer .form-control::placeholder,
+[data-theme="dark"] .filter-bar .form-control::placeholder {
+  color: var(--text-muted);
+}
 [data-theme="dark"] .FormContinaer .btn-secondary {
   background-color: #2e2e32;
   color: var(--text);

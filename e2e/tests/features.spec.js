@@ -132,6 +132,17 @@ test("dark mode toggles, persists across reloads, and is applied before paint", 
   expect(email).toBeTruthy();
   const surface = await page.$eval(".FormContinaer", (el) => getComputedStyle(el).backgroundColor);
   expect(surface).toBe("rgb(25, 25, 25)");
+
+  // Regression: a focused field must stay dark with light text (it used to turn
+  // white while the text stayed light, so typed text was unreadable).
+  for (const selector of ["#description", "#amount", "#filter-q"]) {
+    await page.focus(selector);
+    await page.keyboard.type("1");
+    // Polled: the inputs animate their colours (CSS transition), so wait for the end state.
+    const styleOf = () =>
+      page.$eval(selector, (el) => `${getComputedStyle(el).backgroundColor} / ${getComputedStyle(el).color}`);
+    await expect.poll(styleOf, { message: `${selector} focused colours` }).toBe("rgb(35, 35, 38) / rgb(231, 231, 234)");
+  }
   await page.getByRole("button", { name: "Switch to light mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
