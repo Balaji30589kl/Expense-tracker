@@ -5,6 +5,8 @@
 > 2. **A candidate preparing for an interview about this project** who must explain every design decision, defend the trade-offs, describe the bugs that were found and how they were fixed, and discuss what could still be improved.
 >
 > Every statement in this document comes from reading the source code. File links point to the exact code.
+>
+> **Companion:** [STUDY_GUIDE.md](STUDY_GUIDE.md) is the map: why each folder and file exists, the full tech stack with definitions, a dictionary of terms, and "which file answers which question". Read it first, then come here for depth.
 
 > **Version note.** This document describes **v3** of the project. **v2** was a full hardening and refactoring pass; **v3** added refresh-token sessions, transaction dates, categories with charts, exact money (integer paise), search and date filters, CSV export, password reset by email, dark mode, a Next.js 16 / React 19 upgrade, a committed Playwright end-to-end suite and GitHub Actions CI. Everything v3 added is explained in [§22](#22-v3-new-features-and-how-each-one-works), including a deployment guide.
 >

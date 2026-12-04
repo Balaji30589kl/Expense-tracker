@@ -41,4 +41,7 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test 
 CI runs all of these on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Documentation
+- **[STUDY_GUIDE.md](STUDY_GUIDE.md)**: start here. Every folder and file explained, the tech stack with definitions, which file answers which interview question, and a study plan.
+- **[DOCUMENTATION.md](DOCUMENTATION.md)**: the deep dive.
+
 Everything else is in **[DOCUMENTATION.md](DOCUMENTATION.md)**: architecture, API reference, data model, state management, workflows, the fix logs, how every v3 feature works (§22), a deployment guide (§22.12), known limitations, troubleshooting and interview preparation.
