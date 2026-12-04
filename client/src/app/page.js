@@ -1,21 +1,17 @@
-"use client";
-import React from "react";
-import "bootstrap/dist/css/bootstrap.css";
-import "bootstrap-icons/font/bootstrap-icons.css";
-import dynamic from "next/dynamic";
-import {TransactionProvider} from "./Context/ExpenseContext";
-import {AuthContextProvider} from "./Context/AuthContext";
-const NoSSR = dynamic(() => import("./components/Main"), { ssr: false });
-const page = () => {
-  return (
-    <>
-      <AuthContextProvider>
-      <TransactionProvider>
-        <NoSSR/>
-      </TransactionProvider>
-      </AuthContextProvider>
-    </>
-  );
-};
+import { AuthContextProvider } from "./Context/AuthContext";
+import { TransactionProvider } from "./Context/ExpenseContext";
+import Main from "./components/Main";
 
-export default page;
+// The page itself is a Server Component; the providers and Main are Client
+// Components (they declare "use client"). No `dynamic(..., { ssr: false })` is
+// needed any more: auth starts in a "loading" state on both server and client,
+// so the server HTML and the first client render always match.
+export default function Page() {
+  return (
+    <AuthContextProvider>
+      <TransactionProvider>
+        <Main />
+      </TransactionProvider>
+    </AuthContextProvider>
+  );
+}

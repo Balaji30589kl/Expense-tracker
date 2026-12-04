@@ -1,0 +1,12 @@
+{
+  "name": "expense-tracker-e2e",
+  "private": true,
+  "description": "End-to-end browser tests (Playwright) for the Expense Tracker",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

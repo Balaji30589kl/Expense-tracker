@@ -1,0 +1,221 @@
+/* Design tokens + dark mode.
+ * The theme is chosen BEFORE first paint by an inline script in layout.js, which sets
+ * <html data-theme="light|dark"> (and data-bs-theme so Bootstrap's own components
+ * follow). Dark mode is not an automatic inversion: every value below was picked
+ * for the dark surface, including the chart colours, which were validated for
+ * colour-vision deficiency and contrast against each surface separately. */
+:root {
+  color-scheme: light;
+  --page-bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --text-muted: #64748b;
+  --accent: #2563eb;
+  --focus: #2563eb;
+  --chart-grid: #eef2f6;
+  --chart-baseline: #cbd5e1;
+  --chart-hover: rgba(37, 99, 235, 0.07);
+  --tooltip-bg: #ffffff;
+  --series-income: #257de0;
+  --series-expense: #f47230;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #0f0f10;
+  --surface: #191919;
+  --surface-muted: #202022;
+  --border: #2e2e32;
+  --text: #e7e7ea;
+  --text-muted: #a1a1aa;
+  --accent: #60a5fa;
+  --focus: #60a5fa;
+  --chart-grid: #26262a;
+  --chart-baseline: #3f3f46;
+  --chart-hover: rgba(96, 165, 250, 0.1);
+  --tooltip-bg: #222225;
+  --series-income: #338ced;
+  --series-expense: #e76624;
+}
+
+/* ---- Dark overrides for the existing component styles ---- */
+[data-theme="dark"] body,
+[data-theme="dark"] .Main,
+[data-theme="dark"] .app-loading {
+  background-color: var(--page-bg);
+  color: var(--text);
+}
+[data-theme="dark"] .navigationContainer,
+[data-theme="dark"] .FormContinaer,
+[data-theme="dark"] .total,
+[data-theme="dark"] .transaction-panel,
+[data-theme="dark"] .filter-bar,
+[data-theme="dark"] .modal-main {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: none !important;
+}
+[data-theme="dark"] .transaction {
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+[data-theme="dark"] .transaction:hover {
+  background: #232326;
+  border-color: var(--accent);
+}
+[data-theme="dark"] .navigationContainer h2,
+[data-theme="dark"] .FormContinaer h3 {
+  color: var(--accent);
+}
+[data-theme="dark"] .nav-list .nav-item-btn,
+[data-theme="dark"] .nav-list .text-dark,
+[data-theme="dark"] .nav-user,
+[data-theme="dark"] .modal-main p {
+  color: var(--text-muted) !important;
+}
+[data-theme="dark"] .nav-list .nav-item-btn:hover,
+[data-theme="dark"] .nav-list .nav-item-btn.active {
+  color: var(--accent) !important;
+  background-color: rgba(96, 165, 250, 0.12);
+}
+[data-theme="dark"] .nav-user,
+[data-theme="dark"] .pagination-bar {
+  border-color: var(--border);
+}
+[data-theme="dark"] .FormContinaer .form-label,
+[data-theme="dark"] .transaction-name,
+[data-theme="dark"] .total p {
+  color: var(--text);
+}
+[data-theme="dark"] .FormContinaer .form-control,
+[data-theme="dark"] .FormContinaer .form-select,
+[data-theme="dark"] .filter-bar .form-control,
+[data-theme="dark"] .filter-bar .form-select {
+  background-color: var(--surface-muted);
+  border-color: var(--border);
+  color: var(--text);
+}
+/* Focused fields: Style.css gives focused inputs a WHITE background (right for light
+ * mode). Without this rule, dark mode kept Bootstrap's light text on that white
+ * background, making typed text nearly invisible. */
+[data-theme="dark"] .FormContinaer .form-control:focus,
+[data-theme="dark"] .FormContinaer .form-select:focus,
+[data-theme="dark"] .filter-bar .form-control:focus,
+[data-theme="dark"] .filter-bar .form-select:focus {
+  background-color: #232326;
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.25);
+}
+[data-theme="dark"] .FormContinaer .form-control::placeholder,
+[data-theme="dark"] .filter-bar .form-control::placeholder {
+  color: var(--text-muted);
+}
+[data-theme="dark"] .FormContinaer .btn-secondary {
+  background-color: #2e2e32;
+  color: var(--text);
+}
+[data-theme="dark"] .total h5 {
+  color: var(--text-muted);
+}
+[data-theme="dark"] .total.income p {
+  color: #34d399;
+}
+[data-theme="dark"] .total.expenses p {
+  color: #f87171;
+}
+[data-theme="dark"] .total.balance p,
+[data-theme="dark"] .transaction-amount {
+  color: var(--accent);
+}
+[data-theme="dark"] .transaction-type-income {
+  color: #34d399;
+  background-color: rgba(16, 185, 129, 0.14);
+}
+[data-theme="dark"] .transaction-type-expense {
+  color: #f87171;
+  background-color: rgba(239, 68, 68, 0.14);
+}
+[data-theme="dark"] .transaction-category {
+  color: var(--text-muted);
+  background-color: #2a2a2e;
+}
+[data-theme="dark"] .pagination button {
+  background-color: var(--surface-muted);
+  border-color: var(--border);
+  color: var(--accent);
+}
+[data-theme="dark"] .pagination button.active {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+[data-theme="dark"] .empty-state {
+  color: var(--text-muted);
+}
+[data-theme="dark"] .transaction-panel::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+[data-theme="dark"] .transaction-panel::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+}
+/* Auth screens */
+[data-theme="dark"] .formcomponent {
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #3b0764 100%);
+}
+[data-theme="dark"] .Authcontainer {
+  background: var(--surface);
+}
+[data-theme="dark"] .formcomponent label,
+[data-theme="dark"] .auth-toggle-text {
+  color: var(--text);
+}
+[data-theme="dark"] .auth-subtitle {
+  color: var(--text-muted);
+}
+[data-theme="dark"] .formcomponent input {
+  background-color: var(--surface-muted);
+  border-color: var(--border);
+  color: var(--text);
+}
+[data-theme="dark"] .formcomponent input:hover:not(:focus),
+[data-theme="dark"] .formcomponent input:focus {
+  background-color: #232326;
+}
+[data-theme="dark"] .auth-toggle-section {
+  border-color: var(--border);
+}
+[data-theme="dark"] .auth-toggle-link {
+  color: #a5b4fc;
+}
+
+/* Theme toggle */
+.theme-toggle {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  flex: none;
+}
+.theme-toggle:hover {
+  background: var(--surface-muted);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.theme-toggle-floating {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+}

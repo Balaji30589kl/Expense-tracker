@@ -1,151 +1,167 @@
 "use client";
-import React, { useContext } from "react";
-import { ExpenseContext } from "../Context/ExpenseContext";
-import { AuthContext } from "../Context/AuthContext";
+import { useState } from "react";
+import { useTransactions } from "../Context/ExpenseContext";
+import { getErrorMessage } from "../lib/api";
+import { localNoon, toDateInputValue } from "../lib/format";
 
-const ExpenseForm = (props) => {
-  const { isEditingTransaction, setIsEditingTransaction, transactionId, formFields, setFormFields } = props;
-  const { AuthData } = useContext(AuthContext);
-  const { createTransaction, modifyTransaction } = useContext(ExpenseContext);
+const emptyFields = () => ({ description: "", amount: "", type: "Income", category: "Other", date: toDateInputValue() });
 
-  function handleFormSubmission(e) {
+const fieldsFrom = (transaction) =>
+  transaction
+    ? {
+        description: transaction.description,
+        amount: String(transaction.amount),
+        type: transaction.type,
+        category: transaction.category || "Other",
+        date: toDateInputValue(transaction.occurredAt),
+      }
+    : emptyFields();
+
+// One form, two modes: "add" when editingTransaction is null, "update" otherwise.
+export default function ExpenseForm({ editingTransaction, onFinishEditing }) {
+  const { createTransaction, updateTransaction, meta } = useTransactions();
+  const isEditing = Boolean(editingTransaction);
+  // Initial state comes from props; the parent's `key` prop resets it on a new edit.
+  const [fields, setFields] = useState(() => fieldsFrom(editingTransaction));
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const today = toDateInputValue();
+  const categoryOptions = meta.categories[fields.type] || ["Other"];
+
+  const updateField = (field) => (e) => setFields((prev) => ({ ...prev, [field]: e.target.value }));
+
+  // Each type has its own categories; keep the choice only if it still applies.
+  const updateType = (e) => {
+    const type = e.target.value;
+    setFields((prev) => ({
+      ...prev,
+      type,
+      category: (meta.categories[type] || []).includes(prev.category) ? prev.category : "Other",
+    }));
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    let currentDate = new Date();
-    let newTransactionRecord = {
-      ...formFields,
-      userId: AuthData.userId,
-      date: `${currentDate.getDate()}-${currentDate.getMonth() + 1}-${currentDate.getFullYear()}`,
-      Time: `${currentDate.getHours()}-${currentDate.getMinutes()}`,
-    };
-    createTransaction(newTransactionRecord);
-    setFormFields((prev) => {
-      return {
-        ...prev,
-        description: "",
-        amount: "",
-        type: "Income",
-      };
-    });
-  }
+    setError("");
+
+    const description = fields.description.trim();
+    const amount = Number(fields.amount);
+    if (!description) return setError("Please enter a description.");
+    if (!Number.isFinite(amount) || amount <= 0) return setError("Amount must be a number greater than 0.");
+    if (!fields.date) return setError("Please pick a date.");
+    if (fields.date > today) return setError("The date cannot be in the future.");
+
+    // Only the editable fields are sent; userId comes from the session on the server.
+    const payload = { description, amount, type: fields.type, category: fields.category };
+    // Date handling: "today" on a new transaction -> let the server stamp the exact time.
+    // Any other day -> local noon, so the day never shifts when viewed in another time zone.
+    // When editing, the date is only sent if the user actually changed it.
+    const originalDate = isEditing ? toDateInputValue(editingTransaction.occurredAt) : today;
+    if (fields.date !== originalDate) payload.occurredAt = localNoon(fields.date).toISOString();
+
+    setSubmitting(true);
+    try {
+      if (isEditing) {
+        await updateTransaction(editingTransaction._id, payload);
+        onFinishEditing(); // remounts this form in "add" mode with empty fields
+      } else {
+        await createTransaction(payload);
+        setFields(emptyFields());
+        setSubmitting(false);
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <>
-      <div className="FormContinaer">
-        <h3>
-          {isEditingTransaction == false
-            ? "ADD TRANSACTION"
-            : "UPDATE TRANSACTION"}
-        </h3>
-        <form onSubmit={handleFormSubmission}>
-          <div className="mb-3 w-100">
-            <label htmlFor="description" className="form-label">
-              Description
-            </label>
-            <input
-              type="text"
-              id="description"
-              name="description"
-              autoComplete="off"
-              required
-              value={formFields.description}
-              onChange={(e) => {
-                setFormFields((prev) => {
-                  return { ...prev, description: e.target.value };
-                });
-              }}
-              className="form-control"
-            />
-          </div>
-          <div className="mb-3 w-100">
-            <label htmlFor="amount" className="form-label">
-              Amount
-            </label>
-            <input
-              type="number"
-              id="amount"
-              name="amount"
-              value={formFields.amount}
-              autoComplete="off"
-              required
-              onChange={(e) => {
-                setFormFields((prev) => {
-                  return { ...prev, amount: e.target.value };
-                });
-              }}
-              className="form-control"
-            />
-          </div>
+    <div className="FormContinaer">
+      <h3>{isEditing ? "UPDATE TRANSACTION" : "ADD TRANSACTION"}</h3>
 
-          <div className="mb-3 w-100">
-            <label htmlFor="type" className="form-label">
-              Transaction Type
-            </label>
-            <select
-              id="type"
-              name="type"
-              value={formFields.type}
-              className="form-select"
-              onChange={(e) => {
-                setFormFields((prev) => {
-                  return { ...prev, type: e.target.value };
-                });
-              }}
-            >
-              <option value="Income">Income</option>
-              <option value="Expense">Expense</option>
+      {error && <div className="alert alert-danger py-2 w-100" role="alert">{error}</div>}
+
+      <form onSubmit={handleSubmit}>
+        <div className="mb-3 w-100">
+          <label htmlFor="description" className="form-label">Description</label>
+          <input
+            type="text"
+            id="description"
+            name="description"
+            autoComplete="off"
+            maxLength={100}
+            required
+            value={fields.description}
+            onChange={updateField("description")}
+            disabled={submitting} /* typing during a save would be wiped by the reset */
+            className="form-control"
+          />
+        </div>
+
+        <div className="mb-3 w-100">
+          <label htmlFor="amount" className="form-label">Amount (₹)</label>
+          <input
+            type="number"
+            id="amount"
+            name="amount"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            autoComplete="off"
+            required
+            value={fields.amount}
+            onChange={updateField("amount")}
+            disabled={submitting}
+            className="form-control"
+          />
+        </div>
+
+        <div className="form-row w-100">
+          <div className="mb-3">
+            <label htmlFor="type" className="form-label">Type</label>
+            <select id="type" name="type" value={fields.type} onChange={updateType} disabled={submitting} className="form-select">
+              {meta.types.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
             </select>
           </div>
-          {isEditingTransaction == false ? (
-            <button type="submit" className="btn btn-primary">
-              Add Transaction
-            </button>
-          ) : (
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                if (confirm("Press ok to update Transaction") === true) {
-                  let currentDate = new Date();
-                  let updatedTransactionRecord = {
-                    ...formFields,
-                    userId: AuthData.userId,
-                    date: `${currentDate.getDate()}-${
-                      currentDate.getMonth() + 1
-                    }-${currentDate.getFullYear()}`,
-                    Time: `${currentDate.getHours()}-${currentDate.getMinutes()}`,
-                  };
-                  modifyTransaction(transactionId, updatedTransactionRecord);
-                  setFormFields((prev) => {
-                    return {
-                      ...prev,
-                      userId: "",
-                      description: "",
-                      amount: "",
-                      type: "Income",
-                    };
-                  });
-                }
-                setIsEditingTransaction(false);
-              }}
-              className="btn btn-primary"
-            >
-              Update Transaction
+          <div className="mb-3">
+            <label htmlFor="category" className="form-label">Category</label>
+            <select id="category" name="category" value={fields.category} onChange={updateField("category")} disabled={submitting} className="form-select">
+              {categoryOptions.map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mb-3 w-100">
+          <label htmlFor="date" className="form-label">Date</label>
+          <input
+            type="date"
+            id="date"
+            name="date"
+            required
+            max={today}
+            value={fields.date}
+            onChange={updateField("date")}
+            disabled={submitting}
+            className="form-control"
+          />
+        </div>
+
+        <div className="btn-group-actions">
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? "Saving…" : isEditing ? "Save Changes" : "Add Transaction"}
+          </button>
+          {isEditing && (
+            <button type="button" className="btn btn-secondary" onClick={onFinishEditing} disabled={submitting}>
+              Cancel
             </button>
           )}
-        </form>
-        <div className="d-flex justify-content-center gap-2 mt-4">
-          <button
-            className="btn btn-danger"
-            onClick={() => {
-              localStorage.clear();
-              window.location.reload();
-            }}
-          >
-            Sign Out
-          </button>
         </div>
-      </div>
-    </>
+      </form>
+    </div>
   );
-};
-
-export default ExpenseForm;
+}

@@ -1,88 +1,42 @@
 "use client";
-import React, { useContext, useEffect, useState } from "react";
-import Style from "./Transaction.css";
+import { useCallback, useState } from "react";
+import "./Transaction.css";
 import TransactionItems from "./TransactionItems";
-import { ExpenseContext } from "../Context/ExpenseContext";
-import { AuthContext } from "../Context/AuthContext";
+import Modal from "./Modal";
+import { useAuth } from "../Context/AuthContext";
+import { useTransactions } from "../Context/ExpenseContext";
+import { getErrorMessage } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 
-const TransactionList = (props) => {
-  const { setTransactionId, setIsEditingTransaction, activeTransactionFilter, setFormFields } = props;
-  const { AuthData } = useContext(AuthContext);
+// Summary cards + the current page of transactions + pagination.
+// Sorting, filtering and pagination are all done by the server, so this
+// component only renders what it receives.
+export default function TransactionList({ onEdit, onDeleted, charts, filters }) {
+  const { user } = useAuth();
+  const { items, total, page, pages, summary, loading, setPage, deleteTransaction } = useTransactions();
 
-  const {
-    transactions,
-    fetchTransactions,
-    fetchIncomeTransactions,
-    fetchExpenseTransactions,
-  } = useContext(ExpenseContext);
+  // A single confirmation dialog for the whole list (instead of one per row).
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
-  // Load transactions based on the active filter
-  useEffect(() => {
-    const userIdentifier = { userId: AuthData.userId };
-    if (activeTransactionFilter === "IncomeList") {
-      fetchIncomeTransactions(userIdentifier);
-    } else if (activeTransactionFilter === "ExpenseList") {
-      fetchExpenseTransactions(userIdentifier);
-    } else {
-      fetchTransactions(userIdentifier);
+  const closeModal = useCallback(() => {
+    setPendingDelete(null);
+    setDeleteError("");
+  }, []);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteTransaction(pendingDelete._id);
+      onDeleted(pendingDelete._id);
+      closeModal();
+    } catch (err) {
+      setDeleteError(getErrorMessage(err, "Could not delete the transaction."));
+    } finally {
+      setDeleting(false);
     }
-  }, [activeTransactionFilter, AuthData.userId]);
-
-  // Pagination state management
-  const [currentPageNumber, setCurrentPageNumber] = useState(1);
-  const recordsPerPage = 5;
-
-  // Calculate pagination values
-  const totalPageCount = Math.ceil(transactions.length / recordsPerPage);
-
-  // Extract transactions for current page
-  const lastRecordIndex = currentPageNumber * recordsPerPage;
-  const firstRecordIndex = lastRecordIndex - recordsPerPage;
-  const pageTransactions = transactions.slice(firstRecordIndex, lastRecordIndex);
-
-  // Parse date string into comparable Date object
-  const convertDateStringToDate = (dateValue) => {
-    if (!dateValue) return null;
-    const dateParts = `${dateValue}`.split("-");
-    if (dateParts.length === 3) {
-      const [day, month, year] = dateParts;
-      return new Date(`${year}-${month}-${day}`);
-    }
-    return new Date(dateValue);
   };
-
-  // Sort transactions by date in descending order
-  const sortTransactionsByDate = (transactionList) => {
-    return [...transactionList].sort((transactionA, transactionB) => {
-      const dateA = convertDateStringToDate(transactionA.date);
-      const dateB = convertDateStringToDate(transactionB.date);
-      if (!dateA && !dateB) return 0;
-      if (!dateA) return 1;
-      if (!dateB) return -1;
-      return dateB - dateA;
-    });
-  };
-
-  const sortedTransactionList = sortTransactionsByDate(pageTransactions);
-
-  // Navigate to specific page
-  const navigateToPage = (pageNumber) => setCurrentPageNumber(pageNumber);
-
-  // Calculate financial totals
-  let totalBalance = 0;
-  let totalIncomeAmount = 0;
-  let totalExpenseAmount = 0;
-  
-  transactions.forEach((record) => {
-    const amountValue = Number(record.amount) || 0;
-    if (record.type === "Income") {
-      totalIncomeAmount += amountValue;
-      totalBalance += amountValue;
-    } else {
-      totalBalance -= amountValue;
-      totalExpenseAmount += amountValue;
-    }
-  });
 
   return (
     <>
@@ -90,61 +44,73 @@ const TransactionList = (props) => {
         <div className="totals">
           <div className="total income shadow-lg">
             <h5 className="text-warning">Total Income</h5>
-            <p id="total-income">₹ {totalIncomeAmount}.00</p>
+            <p>{formatCurrency(summary.income)}</p>
           </div>
           <div className="total expenses shadow-lg">
             <h5 className="text-danger">Total Expenses</h5>
-            <p id="total-expenses">₹ {totalExpenseAmount}.00</p>
+            <p>{formatCurrency(summary.expense)}</p>
           </div>
-          <div className="total balance  text-success shadow-lg">
+          <div className="total balance text-success shadow-lg">
             <h5>Total Balance</h5>
-            <p id="total-balance">₹ {totalBalance}.00</p>
+            <p>{formatCurrency(summary.balance)}</p>
           </div>
           <div className="total balance shadow-lg">
             <h5>Hello,</h5>
-            <p id="total-balance">{AuthData.Username}</p>
+            <p>{user?.username}</p>
           </div>
         </div>
       </div>
-      <div className="container shadow-lg">
-      <div className="transaction-list">
-          {sortedTransactionList.length === 0 ? (
-            <h2 className="text-dark">No Transaction To Show</h2>
+
+      {charts}
+      {filters}
+
+      <div className={`transaction-panel shadow-lg ${loading ? "is-loading" : ""}`} aria-busy={loading}>
+        <div className="transaction-list">
+          {items.length === 0 ? (
+            <p className="empty-state">
+              {loading ? "Loading transactions…" : total === 0 && summary.count > 0 ? "No transactions match these filters" : "No transactions to show"}
+            </p>
           ) : (
-            sortedTransactionList.map((item) => {
-              return (
-                <TransactionItems
-                  key={item._id}
-                  item={item}
-                  setIsEditingTransaction={setIsEditingTransaction}
-                  setTransactionId={setTransactionId}
-                  setFormFields={setFormFields}
-                  formFields={props.formFields}
-                />
-              );
-            })
+            items.map((item) => (
+              <TransactionItems key={item._id} item={item} onEdit={onEdit} onRequestDelete={setPendingDelete} />
+            ))
           )}
         </div>
-        <div className="contianer-fluid d-flex justify-content-center align-content-center ">
-        <div className="pagination w-25  d-flex justify-content-center align-content-center gap-2" >
-        
-          { transactions.length>5 ?
-            
-            [...Array(totalPageCount)].map((_, index) => (
-            <button 
-              key={index + 1}
-              onClick={() => navigateToPage(index + 1)}
-              className={currentPageNumber === index + 1 ? "active btn btn-sm btn-outline-warning shadow" : "btn btn-sm btn-outline-warning shadow"}
-            >
-              {index + 1}
-            </button>
-          )) :""}
-         
-        </div>
-        </div>
+
+        {pages > 1 && (
+          <div className="pagination-bar">
+            <nav className="pagination" aria-label="Transaction pages">
+              {Array.from({ length: pages }, (_, index) => index + 1).map((pageNumber) => (
+                <button
+                  type="button"
+                  key={pageNumber}
+                  onClick={() => setPage(pageNumber)}
+                  aria-current={page === pageNumber ? "page" : undefined}
+                  className={`btn btn-sm shadow ${page === pageNumber ? "active" : ""}`}
+                >
+                  {pageNumber}
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
       </div>
+
+      <Modal show={Boolean(pendingDelete)} onClose={closeModal} title="Delete transaction">
+        <p>
+          Are you sure you want to delete <strong>{pendingDelete?.description}</strong> (
+          {formatCurrency(pendingDelete?.amount)})?
+        </p>
+        {deleteError && <div className="alert alert-danger py-2" role="alert">{deleteError}</div>}
+        <div className="d-flex gap-2 justify-content-end">
+          <button type="button" onClick={confirmDelete} className="btn btn-warning shadow" disabled={deleting}>
+            {deleting ? "Deleting…" : "Confirm"}
+          </button>
+          <button type="button" onClick={closeModal} className="btn btn-danger shadow" disabled={deleting}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
     </>
   );
-};
-
-export default TransactionList;
+}
