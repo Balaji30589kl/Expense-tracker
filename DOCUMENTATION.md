@@ -276,8 +276,9 @@ Browser ── PATCH + Cookie: et_session=<JWT> ──► helmet (security heade
   → asyncHandler(update)
        → assertObjectId(id)                 (invalid → 400)
        → validateTransaction(body, partial) (types, ranges, whitelist → 400)
-       → findOneAndUpdate({ _id: id, userId: req.userId }, { $set }, { runValidators })
-       → null? → HttpError 404 : 200 updated document
+       → findOne({ _id: id, userId: req.userId })   (null → HttpError 404)
+       → doc.set(changes); doc.save()        (schema validators see the merged document, e.g. category vs type)
+       → 200 toApi(doc)                      (rupees out; userId/__v never exposed)
   → any thrown error → errorHandler → { error } with the matching status code
 ```
 
@@ -797,7 +798,7 @@ sequenceDiagram
   API->>DB: findOne({Email}) collation ci, +Password
   API->>API: bcrypt.compare (or legacy plaintext → rehash)
   alt valid
-    API-->>AC: 200 {user} + Set-Cookie et_session (HttpOnly, SameSite)
+    API-->>AC: 200 {user} + Set-Cookie et_session (15 min) + et_refresh (7 days, Path=/api/auth), both HttpOnly, SameSite
     AC->>AC: SIGNED_IN → Main renders Expense
   else invalid
     API-->>SI: 401 "Invalid email or password" → inline error
@@ -808,11 +809,12 @@ sequenceDiagram
 1. `status` becomes `"authenticated"`, and both `ExpenseContext` effects fire.
 2. `GET /api/transactions?page=1&limit=5` returns the first page, newest first.
 3. `GET /api/transactions/summary` returns the totals over everything.
-4. Clicking "Show Only Expenses" dispatches `SET_FILTER("Expense")`, which also sets `page = 1`. The list effect re-runs with `type=Expense`. The summary does **not** change.
+4. `GET /api/transactions/stats?months=6&tz=<browser zone>` returns the chart data, and `GET /api/meta` the category lists.
+5. Clicking "Show Only Expenses" dispatches `SET_FILTERS({ type: "Expense" })`, which also sets `page = 1` and clears the category filter. Typing in search (debounced 300 ms), picking a category or a date range works the same way. The list effect re-runs with the new query; the summary and charts do **not** change.
 
 ### 12.3 Add, edit and delete
 ```
-ADD     ExpenseForm validates → createTransaction({description, amount, type})
+ADD     ExpenseForm validates → createTransaction({description, amount, type, category, occurredAt?})
         → POST /api/transactions → 201 → RELOAD(page 1) → list + summary re-fetched → form reset
 EDIT    Row "Update" → setEditingTransaction(item) → ExpenseForm remounts (key) pre-filled
         → PATCH /api/transactions/:id {changed fields} → 200 → RELOAD → onFinishEditing() → form back to "add"
@@ -1017,7 +1019,7 @@ These items are honest gaps, each with the fix. Raising them yourself shows matu
 > Use the [pitch in §1](#1-project-summary-the-60-second-pitch). Cover the problem, the stack, the architecture, the key features, and the v2 hardening story.
 
 **Q2. Walk me through what happens when a user adds an expense.**
-> 1. `ExpenseForm` validates the input and calls `createTransaction({description, amount, type})` from the context.
+> 1. `ExpenseForm` validates the input and calls `createTransaction({description, amount, type, category, occurredAt?})` from the context. (`occurredAt` is omitted for today, so the server stamps the exact time.)
 > 2. Axios sends `POST /api/transactions` with the session cookie (`withCredentials`).
 > 3. On the server, the request passes through helmet, then CORS, then the JSON parser, then cookie-parser, then `requireAuth`, which verifies the JWT and sets `req.userId`.
 > 4. The controller validates and whitelists the body and calls `Transaction.create({...data, userId: req.userId})`. Mongoose validates it against the schema (enum, min) and inserts it.
@@ -1090,7 +1092,7 @@ These items are honest gaps, each with the fix. Raising them yourself shows matu
 > v1 returned 200 with strings like "User not founded", which forced the client to compare magic strings.
 
 **Q21. PUT vs PATCH: which did you choose?**
-> PATCH, because updates are partial: any of description, amount or type. PUT means replacing the whole resource. The controller uses `$set` with only the validated fields and `runValidators: true`.
+> PATCH, because updates are partial: any of description, amount, type, category or date. PUT means replacing the whole resource. Since v3 the controller loads the document, applies only the validated fields and calls `save()`, so schema validators check the merged result (for example, a category that no longer fits a changed type is rejected).
 
 **Q22. How do you fail fast?**
 > `config.assertValid()` refuses to start without `MONGO_URL`/`JWT_SECRET`, or with a short secret in production. `connectDB` throws if MongoDB is unreachable within 10 s, and the process exits with code 1 so the orchestrator restarts it. There's also `/api/health`, which reports the DB state, for readiness probes.
@@ -1102,15 +1104,15 @@ These items are honest gaps, each with the fix. Raising them yourself shows matu
 
 **Q24. What indexes do you have and why?**
 > - A unique, case-insensitive index on `Email` for login and duplicate prevention.
-> - `{userId:1, createdAt:-1}` and `{userId:1, type:1, createdAt:-1}` for the list, the filtered list and the summary.
+> - `{userId:1, occurredAt:-1, _id:-1}`, `{userId:1, type:1, occurredAt:-1}` and `{userId:1, category:1, occurredAt:-1}` for the list, the filters, the summary and the stats. Plus a TTL index on refresh tokens' `expiresAt`, so expired tokens delete themselves.
 >
 > Compound indexes with the equality fields first and the sort field last let MongoDB return rows already sorted, with no in-memory sort.
 
 **Q25. How do you compute totals?**
-> With an aggregation pipeline: `$match` on the user, then `$group` by `type` with `$sum` of `amount`. The database does the work and returns two rows instead of every transaction. v1 computed totals in the browser from the filtered list, which is why "Income only" showed ₹0 expenses.
+> With an aggregation pipeline: `$match` on the user, then `$group` by `type` with `$sum` of `amountPaise` (integers, so the totals are exact; converted to rupees only in the response). The database does the work and returns two rows instead of every transaction. v1 computed totals in the browser from the filtered list, which is why "Income only" showed ₹0 expenses.
 
 **Q26. How does pagination work?**
-> On the server: `countDocuments(filter)`, then `find(filter).sort({createdAt:-1,_id:-1}).skip((page-1)*limit).limit(limit)`. A page past the end is clamped to the last page. Sorting happens before paging, which fixed v1's bug where page 1 showed the oldest items. For very deep pages, cursor pagination (`createdAt < lastSeen`) would avoid `skip`'s cost.
+> On the server: `countDocuments(filter)`, then `find(filter).sort({occurredAt:-1,_id:-1}).skip((page-1)*limit).limit(limit)`. A page past the end is clamped to the last page. Sorting happens before paging, which fixed v1's bug where page 1 showed the oldest items. For very deep pages, cursor pagination (`occurredAt < lastSeen`) would avoid `skip`'s cost.
 
 **Q27. How did you migrate without breaking existing data?**
 > I kept the collection names, the user field names and the String `userId`. Plaintext passwords are rehashed on the next login. The old `date`/`Time` fields are simply ignored, because every document already has `createdAt`. The only manual step is de-duplicating any emails that differ only by letter case before the unique index can be built.
